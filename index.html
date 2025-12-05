@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Bursátil UDAL - Edición Docente</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&family=Inter:wght@400;600;800&family=Merriweather:ital,wght@0,300;0,700;1,300&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #e2e8f0; }
+        .retro-font { font-family: 'Roboto Mono', monospace; }
+        .serif-font { font-family: 'Merriweather', serif; }
+        
+        .card { background-color: #1e293b; border: 1px solid #334155; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .paper-bg { background-color: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; }
+        
+        .asset-row:hover { background-color: #334155; }
+        .btn-primary { background-color: #3b82f6; hover:bg-blue-600; transition: all 0.2s; }
+        .btn-success { background-color: #10b981; }
+        
+        /* Animaciones suaves */
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 relative overflow-x-hidden bg-slate-900">
+
+    <!-- Header -->
+    <header class="w-full max-w-6xl flex justify-between items-center mb-6 mt-4">
+        <div class="flex items-center gap-3">
+            <div class="bg-blue-600 p-2 rounded">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-3xl font-bold text-white tracking-tighter">UDAL <span class="text-blue-400">TRADER</span></h1>
+                <p class="text-xs text-gray-400">Plataforma de Mercado y Derecho Mercantil</p>
+            </div>
+        </div>
+        <div class="text-right">
+            <button onclick="showTeacherLogin()" class="text-xs text-slate-500 hover:text-slate-300 border border-slate-700 px-3 py-1 rounded transition-colors">🔒 Acceso Profesor</button>
+        </div>
+    </header>
+
+    <!-- LOGIN / LOAD SCREEN -->
+    <section id="loginSection" class="w-full max-w-md card rounded-xl p-8 mb-4 fade-in relative">
+        <div class="absolute -top-3 -right-3 bg-yellow-500 text-black text-xs font-bold px-2 py-1 rounded shadow-lg transform rotate-12">
+            v3.1 Legal
+        </div>
+
+        <h2 class="text-xl font-bold mb-4 text-center">Panel de Inversión</h2>
+        
+        <div class="flex border-b border-gray-700 mb-6">
+            <button onclick="toggleLoginMode('new')" id="tabNew" class="flex-1 py-2 text-blue-400 border-b-2 border-blue-400 font-bold">Nuevo Inversionista</button>
+            <button onclick="toggleLoginMode('load')" id="tabLoad" class="flex-1 py-2 text-gray-500 hover:text-gray-300">Continuar Portafolio</button>
+        </div>
+
+        <!-- New Game -->
+        <div id="newGameForm">
+            <label class="block text-sm font-medium mb-1 text-gray-400">Nombre del Titular</label>
+            <input type="text" id="studentName" class="w-full bg-slate-800 border border-slate-600 rounded p-3 mb-4 text-white focus:outline-none focus:border-blue-500" placeholder="Nombre y Apellido">
+            <button onclick="startGame()" class="w-full btn-primary text-white font-bold py-3 rounded hover:bg-blue-600 shadow-lg shadow-blue-500/20">INICIAR OPERACIONES</button>
+            <p class="text-xs text-gray-500 mt-4 text-center">Capital Inicial Asignado: $100,000 USD</p>
+        </div>
+
+        <!-- Load Game -->
+        <div id="loadGameForm" class="hidden">
+            <label class="block text-sm font-medium mb-1 text-gray-400">Clave de Seguridad (Token)</label>
+            <textarea id="saveCodeInput" class="w-full bg-slate-800 border border-slate-600 rounded p-3 mb-2 text-green-400 retro-font text-xs h-24 focus:outline-none focus:border-green-500" placeholder="Ej: UDAL-x8s7..."></textarea>
+            <p class="text-[10px] text-gray-500 mb-4">* El sistema de seguridad requiere un periodo de 24h entre sesiones.</p>
+            <button onclick="loadGame()" class="w-full btn-success text-white font-bold py-3 rounded hover:bg-green-600 shadow-lg shadow-green-500/20">REANUDAR SESIÓN</button>
+            <div id="loadMsg" class="mt-3 text-center text-sm font-bold hidden"></div>
+        </div>
+    </section>
+
+    <!-- GAME DASHBOARD -->
+    <section id="gameSection" class="w-full max-w-7xl hidden fade-in">
+        
+        <!-- Top Stats Bar -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-slate-800 p-4 rounded-lg border-b-4 border-blue-500 shadow-lg">
+                <p class="text-xs text-gray-400 uppercase font-bold">Día de Operación</p>
+                <p class="text-3xl font-bold retro-font text-white" id="displayDay">1 / 14</p>
+            </div>
+            <div class="bg-slate-800 p-4 rounded-lg border-b-4 border-green-500 shadow-lg">
+                <p class="text-xs text-gray-400 uppercase font-bold">Efectivo Líquido</p>
+                <p class="text-2xl font-bold retro-font text-green-400" id="displayCash">$100,000</p>
+            </div>
+            <div class="bg-slate-800 p-4 rounded-lg border-b-4 border-purple-500 shadow-lg">
+                <p class="text-xs text-gray-400 uppercase font-bold">Valor en Activos</p>
+                <p class="text-2xl font-bold retro-font text-purple-400" id="displayPortfolioVal">$0</p>
+            </div>
+            <div class="bg-slate-800 p-4 rounded-lg border-b-4 border-white shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-2 opacity-10">
+                    <svg class="w-16 h-16 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zM8 7a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zM14 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z"/></svg>
+                </div>
+                <p class="text-xs text-gray-400 uppercase font-bold">Patrimonio Total</p>
+                <p class="text-xl font-bold retro-font text-white" id="displayNetWorth">$100,000</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- COL 1: Newspaper (Context) -->
+            <div class="lg:col-span-1 flex flex-col gap-6">
+                <div class="paper-bg p-6 rounded-sm shadow-xl transform -rotate-1 relative">
+                    <!-- Pin effect -->
+                    <div class="absolute -top-3 left-1/2 w-4 h-4 rounded-full bg-red-500 border border-red-700 shadow-sm z-10"></div>
+                    
+                    <h3 class="font-serif font-black text-2xl mb-2 border-b-2 border-black pb-2 text-center uppercase tracking-widest">El Financiero</h3>
+                    <p class="text-[10px] text-center text-gray-500 mb-4 serif-font uppercase">Información Bursátil y Legal Global</p>
+                    
+                    <h4 id="newsHeadline" class="serif-font text-lg font-bold leading-tight mb-3 text-slate-900">Mercados en espera de apertura</h4>
+                    
+                    <div id="newsBody" class="serif-font text-sm text-justify leading-relaxed mb-4 text-slate-800">
+                        Los analistas esperan con cautela. Se recomienda revisar los fundamentales legales y comerciales antes de invertir.
+                    </div>
+                    
+                    <div class="bg-yellow-100 p-3 border-l-4 border-yellow-500 text-xs">
+                        <strong class="block text-yellow-800 mb-1 uppercase tracking-wide">🔍 Análisis de Expertos:</strong>
+                        <p id="newsHint" class="text-slate-700 italic">"Diversificar es la clave. Considere el riesgo político."</p>
+                    </div>
+                </div>
+
+                <!-- Finalize Button -->
+                <div class="card p-6 rounded-xl border border-blue-500/30">
+                    <h3 class="font-bold text-white mb-2">Cierre de Jornada</h3>
+                    <p class="text-xs text-gray-400 mb-4">Al finalizar, se generará su token de seguridad. No podrá realizar más movimientos hasta la apertura de mañana.</p>
+                    <button onclick="endDay()" class="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg font-bold text-white shadow hover:shadow-lg hover:scale-[1.02] transition-all">
+                        CERRAR LIBROS (GUARDAR)
+                    </button>
+                </div>
+            </div>
+
+            <!-- COL 2 & 3: Market Data -->
+            <div class="lg:col-span-2 card rounded-xl p-0 overflow-hidden flex flex-col">
+                <div class="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center">
+                    <h3 class="font-bold text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                        Pizarra de Cotizaciones
+                    </h3>
+                    <span class="text-xs text-gray-500 bg-slate-900 px-2 py-1 rounded border border-slate-700">Valores en USD</span>
+                </div>
+                
+                <div class="overflow-x-auto flex-1">
+                    <table class="w-full text-sm text-left text-gray-400">
+                        <thead class="text-xs text-gray-500 uppercase bg-slate-900/50">
+                            <tr>
+                                <th class="px-4 py-3">Instrumento</th>
+                                <th class="px-4 py-3 text-center">Ficha</th>
+                                <th class="px-4 py-3 text-right">Precio Mercado</th>
+                                <th class="px-4 py-3 text-center">Posición</th>
+                                <th class="px-4 py-3 text-center">Orden</th>
+                            </tr>
+                        </thead>
+                        <tbody id="marketTableBody" class="divide-y divide-slate-700">
+                            <!-- Rows -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- MODAL DE INFO DEL ACTIVO -->
+    <div id="infoModal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-slate-800 rounded-xl max-w-md w-full border border-slate-600 shadow-2xl overflow-hidden">
+            <div class="bg-slate-900 p-4 border-b border-slate-700 flex justify-between items-center">
+                <h3 id="infoTitle" class="text-xl font-bold text-white">Nombre Activo</h3>
+                <button onclick="closeInfoModal()" class="text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p id="infoDesc" class="text-sm text-gray-300 italic">Descripción...</p>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-slate-700/50 p-3 rounded">
+                        <p class="text-[10px] uppercase text-gray-500">Volatilidad</p>
+                        <p id="infoVol" class="font-bold text-white">Alta</p>
+                    </div>
+                    <div class="bg-slate-700/50 p-3 rounded">
+                        <p class="text-[10px] uppercase text-gray-500">Riesgo / Beneficio</p>
+                        <p id="infoRisk" class="font-bold text-white">A+</p>
+                    </div>
+                    <div class="bg-slate-700/50 p-3 rounded">
+                        <p class="text-[10px] uppercase text-gray-500">Tendencia (Corto Plazo)</p>
+                        <p id="infoTrend" class="font-bold text-white">Alcista</p>
+                    </div>
+                    <div class="bg-slate-700/50 p-3 rounded">
+                        <p class="text-[10px] uppercase text-gray-500">Sector</p>
+                        <p id="infoType" class="font-bold text-white">Tecnología</p>
+                    </div>
+                </div>
+            </div>
+            <div class="p-4 bg-slate-900 border-t border-slate-700 text-center">
+                <button onclick="closeInfoModal()" class="text-sm text-blue-400 hover:underline">Cerrar Ficha Técnica</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE GUARDADO -->
+    <div id="saveModal" class="fixed inset-0 bg-black/95 hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-800 p-8 rounded-xl max-w-lg w-full border-2 border-green-500 shadow-[0_0_50px_rgba(34,197,94,0.2)] text-center">
+            <div class="mb-4 inline-block p-3 bg-green-500/20 rounded-full">
+                <svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+            </div>
+            <h2 class="text-2xl font-bold text-white mb-2">¡Cierre Exitoso!</h2>
+            <p class="text-gray-400 text-sm mb-6">El mercado ha cerrado operaciones. Copie su Token de Seguridad. Deberá presentarlo para acceder a la siguiente jornada bursátil (espera de 24h).</p>
+            
+            <div class="bg-black p-4 rounded mb-2 border border-slate-600 relative group text-left">
+                <p class="text-[10px] text-gray-500 mb-1">TOKEN DE SEGURIDAD:</p>
+                <code id="generatedCode" class="text-green-400 retro-font text-xs break-all block leading-relaxed select-all">...</code>
+            </div>
+            <button onclick="copyCode()" class="text-xs text-blue-400 hover:text-blue-300 underline mb-6">Copiar al portapapeles</button>
+
+            <div>
+                <button onclick="location.reload()" class="px-8 py-3 bg-slate-700 text-white rounded font-bold hover:bg-slate-600 transition-colors">Salir de la Plataforma</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL COMPRA/VENTA -->
+    <div id="tradeModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-40 backdrop-blur-sm">
+        <div class="bg-slate-800 p-6 rounded-xl w-96 border border-slate-700 shadow-2xl">
+            <h3 id="tradeAssetName" class="text-xl font-bold mb-1 text-white">Activo</h3>
+            <p class="text-xs text-gray-400 mb-4">Cotización: <span id="tradeAssetPrice" class="text-white font-bold text-lg"></span></p>
+            
+            <div class="flex gap-2 mb-4 p-1 bg-slate-900 rounded">
+                <button onclick="setTradeMode('buy')" id="btnModeBuy" class="flex-1 py-2 rounded text-sm font-bold transition-all">COMPRAR</button>
+                <button onclick="setTradeMode('sell')" id="btnModeSell" class="flex-1 py-2 rounded text-sm font-bold transition-all">VENDER</button>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-xs text-gray-400 mb-1">Volumen a operar (USD)</label>
+                <div class="relative">
+                    <span class="absolute left-3 top-2 text-gray-500">$</span>
+                    <input type="number" id="tradeAmount" class="w-full bg-slate-700 border border-slate-600 rounded p-2 pl-6 text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="0.00">
+                </div>
+            </div>
+            
+            <div class="flex justify-between items-center text-[10px] text-gray-400 mb-6 bg-slate-900 p-2 rounded">
+                <span>Liquidez: <span id="tradeCashAvailable" class="text-green-400 font-mono"></span></span>
+                <span>Tenencia: <span id="tradeOwnedVal" class="text-blue-400 font-mono"></span></span>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="closeTradeModal()" class="flex-1 py-2 rounded border border-gray-600 text-gray-400 text-sm hover:bg-slate-700">Cancelar</button>
+                <button onclick="executeTrade()" class="flex-1 py-2 rounded bg-blue-600 text-white font-bold text-sm hover:bg-blue-500 shadow-lg shadow-blue-500/20">Ejecutar Orden</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECCIÓN DEL PROFESOR -->
+    <div id="teacherLoginModal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-lg max-w-sm w-full">
+            <h3 class="text-black font-bold text-lg mb-4">Acceso Docente</h3>
+            <input type="password" id="teacherPwd" class="w-full border p-2 rounded mb-4 text-black" placeholder="Contraseña">
+            <div class="flex justify-end gap-2">
+                <button onclick="document.getElementById('teacherLoginModal').classList.add('hidden')" class="px-4 py-2 text-gray-500 text-sm">Cancelar</button>
+                <button onclick="checkTeacherLogin()" class="px-4 py-2 bg-blue-600 text-white rounded text-sm font-bold">Entrar</button>
+            </div>
+        </div>
+    </div>
+
+    <section id="teacherSection" class="w-full max-w-3xl card rounded-xl p-8 hidden mt-8 mb-12 border-yellow-600/50">
+        <div class="flex justify-between items-center mb-6 border-b border-gray-700 pb-4">
+            <div>
+                <h2 class="text-xl font-bold text-yellow-400">Panel de Auditoría</h2>
+                <p class="text-xs text-gray-500">Modo Administrador Activo</p>
+            </div>
+            <button onclick="location.reload()" class="text-sm bg-slate-700 hover:bg-slate-600 px-3 py-1 rounded">Cerrar Sesión</button>
+        </div>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div>
+                <label class="block text-sm font-bold text-gray-300 mb-2">Auditar Portafolio</label>
+                <p class="text-xs text-gray-500 mb-2">Ingrese el Token del inversionista para visualizar estados financieros.</p>
+                <textarea id="teacherInput" class="w-full bg-slate-900 border border-slate-700 rounded p-3 mb-2 text-yellow-100 retro-font text-xs h-32 focus:border-yellow-500 outline-none" placeholder="Pegar Token aquí..."></textarea>
+                <button onclick="verifyStudentCode()" class="w-full bg-yellow-600 text-white font-bold py-2 rounded hover:bg-yellow-500 transition-colors">Generar Reporte</button>
+            </div>
+            
+            <div id="teacherResult" class="hidden bg-slate-900 p-4 rounded border border-gray-700 h-full overflow-y-auto">
+                <!-- Resultados -->
+            </div>
+        </div>
+    </section>
+
+<script>
+/* --- CONFIGURACIÓN DE ACTIVOS Y NOTICIAS --- */
+
+const assetsDB = [
+    { 
+        id: 'tech', name: 'NVIDIA Corp (NVDA)', type: 'Acción', basePrice: 150, 
+        vol: 'Alta', riskRew: 'A (Alto/Alto)',
+        desc: "Líder mundial en semiconductores e Inteligencia Artificial. Sus acciones son extremadamente sensibles a noticias tecnológicas.",
+        history: [1, 1.05, 1.10, 1.08, 0.70, 0.75, 0.85, 0.95, 1.10, 1.25, 1.30, 1.45, 1.48, 1.50, 1.55] 
+    },
+    { 
+        id: 'asia', name: 'Temu (PDD Holdings)', type: 'Acción', basePrice: 95, 
+        vol: 'Alta', riskRew: 'B (Alto/Medio)',
+        desc: "Plataforma de e-commerce de bajo costo. Enfrenta escrutinio legal internacional por prácticas comerciales, aranceles y propiedad intelectual.",
+        history: [1, 0.98, 0.97, 0.95, 0.92, 0.90, 1.05, 1.10, 1.08, 1.05, 1.02, 1.15, 1.20, 1.25, 1.30] 
+    },
+    { 
+        id: 'bank', name: 'Banco Santander (SAN)', type: 'Acción', basePrice: 40, 
+        vol: 'Media', riskRew: 'B (Medio/Medio)',
+        desc: "Institución bancaria global. Paga dividendos implícitos en su estabilidad, crecimiento moderado pero constante.",
+        history: [1, 1.01, 1.02, 1.01, 1.00, 0.98, 0.99, 1.02, 1.03, 1.05, 1.04, 1.06, 1.07, 1.08, 1.10] 
+    },
+    { 
+        id: 'retail', name: 'Walmart Inc (WMT)', type: 'Acción', basePrice: 120, 
+        vol: 'Baja', riskRew: 'C (Bajo/Bajo)',
+        desc: "La cadena de retail más grande del mundo. Acción defensiva por excelencia; resiste bien las crisis.",
+        history: [1, 1.02, 1.04, 1.06, 1.08, 1.05, 1.06, 1.08, 1.10, 1.12, 1.14, 1.16, 1.18, 1.20, 1.22] 
+    },
+    { 
+        id: 'usd', name: 'Dólar USA (USD/MXN)', type: 'Divisa', basePrice: 18.50, 
+        vol: 'Media', riskRew: 'B (Medio)',
+        desc: "Tipo de cambio Peso-Dólar. Afectado por tasas de interés de la Fed y Banxico.",
+        history: [1, 0.99, 0.98, 1.02, 1.05, 1.08, 1.10, 1.05, 1.02, 1.00, 0.98, 0.97, 0.96, 0.95, 0.94] 
+    },
+    { 
+        id: 'eur', name: 'Euro (EUR/MXN)', type: 'Divisa', basePrice: 20.10, 
+        vol: 'Media', riskRew: 'B (Medio)',
+        desc: "Moneda común de la Eurozona. Sensible a la estabilidad geopolítica del bloque europeo.",
+        history: [1, 1.01, 1.02, 1.01, 1.00, 1.00, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, 1.06, 1.07, 1.07] 
+    },
+    { 
+        id: 'cny', name: 'Yuan Chino (CNY/MXN)', type: 'Divisa', basePrice: 2.55, 
+        vol: 'Media', riskRew: 'C (Bajo)',
+        desc: "Renminbi. Divisa controlada por el estado chino, susceptible a guerras comerciales.",
+        history: [1, 1.00, 1.00, 0.99, 0.98, 0.97, 1.02, 1.03, 1.02, 1.01, 1.00, 1.01, 1.02, 1.03, 1.04] 
+    },
+    { 
+        id: 'btc', name: 'Bitcoin (BTC)', type: 'Cripto', basePrice: 45000, 
+        vol: 'Extrema', riskRew: 'S (Muy Alto)',
+        desc: "Activo digital descentralizado. Alta especulación, capaz de duplicar valor o colapsar en días.",
+        history: [1, 1.10, 1.20, 0.90, 0.80, 0.85, 1.30, 1.40, 1.10, 1.05, 0.95, 0.90, 1.00, 1.10, 1.15] 
+    },
+    { 
+        id: 'eth', name: 'Ethereum (ETH)', type: 'Cripto', basePrice: 3200, 
+        vol: 'Alta', riskRew: 'A (Alto)',
+        desc: "Plataforma de contratos inteligentes (Smart Contracts). Alta correlación con el sector tecnológico.",
+        history: [1, 1.02, 1.05, 1.03, 1.01, 1.00, 1.05, 1.10, 1.15, 1.20, 1.18, 1.25, 1.30, 1.35, 1.40] 
+    },
+    { 
+        id: 'oil', name: 'Futuros Petróleo (WTI)', type: 'Futuros', basePrice: 75, 
+        vol: 'Alta', riskRew: 'A (Alto)',
+        desc: "Contratos West Texas Intermediate. Depende de la OPEP y conflictos internacionales.",
+        history: [1, 1.05, 1.10, 1.15, 1.20, 1.25, 1.00, 0.90, 0.85, 0.80, 0.85, 0.90, 0.95, 1.00, 1.05] 
+    },
+    { 
+        id: 'gold', name: 'Futuros Oro (XAU)', type: 'Futuros', basePrice: 1900, 
+        vol: 'Baja', riskRew: 'C (Refugio)',
+        desc: "Activo refugio por excelencia. Históricamente sube cuando hay pánico en los mercados.",
+        history: [1, 1.01, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, 1.07, 1.08, 1.09, 1.10, 1.11, 1.12, 1.13] 
+    },
+    { 
+        id: 'cetes', name: 'Bonos Gov (CETES)', type: 'Seguro', basePrice: 10, 
+        vol: 'Nula', riskRew: 'D (Seguro)',
+        desc: "Certificados de la Tesorería. Deuda gubernamental libre de riesgo, rendimiento constante.",
+        history: [1, 1.001, 1.002, 1.003, 1.004, 1.005, 1.006, 1.007, 1.008, 1.009, 1.010, 1.011, 1.012, 1.013, 1.014] 
+    }
+];
+
+// Noticias más detalladas (Headlines for current day to predict NEXT day movement)
+const newsDB = [
+    {
+        head: "Apertura: Tensiones Comerciales y Tecnológicas",
+        body: "Wall Street abre mixto. NVIDIA sube con fuerza, pero Temu enfrenta rumores de nuevas regulaciones aduaneras en EE.UU. y Europa.",
+        hint: "Revise leyes aduaneras. El riesgo regulatorio puede hundir acciones baratas."
+    },
+    { // Day 2 (Predicts Day 3 -> Tech UP, Oil UP)
+        head: "Nuevos Aranceles y Geopolítica",
+        body: "Legisladores proponen aranceles del 60% al e-commerce asiático (Temu). El petróleo WTI sube por conflictos en zonas productoras.",
+        hint: "Los aranceles son 'barreras no arancelarias' que afectan márgenes. Cuidado con Asia."
+    },
+    { // Day 3 (Predicts Day 4 -> Tech Stabilizes, Oil Peaks)
+        head: "Euforia en Materias Primas",
+        body: "El petróleo alcanza máximos. Auditores externos entran a NVIDIA por rumores de inventario no declarado.",
+        hint: "Cuidado con NVIDIA; 'compra el rumor, vende la noticia'. El petróleo podría estar sobrecomprado."
+    },
+    { // Day 4 (Predicts Day 5 -> TECH CRASH -30%)
+        head: "¡ESCÁNDALO LEGAL EN NVIDIA!",
+        body: "Demandas colectivas y la SEC investigan a NVIDIA por fraude contable. Se espera crash al abrir mañana. El Dólar se fortalece como refugio.",
+        hint: "Responsabilidad jurídica corporativa. Salga de Tech y busque refugio legal en Bonos o Dólares."
+    },
+    { // Day 5 (Predicts Day 6 -> Tech Bottom/Rebound, Crypto Volatility)
+        head: "Sangre en el Mercado",
+        body: "NVIDIA pierde 30% de valor. Temu cae por investigaciones de propiedad intelectual. Elon Musk tuitea sobre Bitcoin.",
+        hint: "El mercado sobrerreacciona. Algunos activos están en 'zona de oferta' legal y financiera."
+    },
+    { // Day 6 (Predicts Day 7 -> Crypto MOON, Oil Crash)
+        head: "Cripto-Regulación y Paz",
+        body: "Tratados de paz hunden el petróleo. Bitcoin sube ante la falta de regulación clara que permita su libre flujo.",
+        hint: "Venta en corto de Petróleo. Aproveche el vacío legal en Cripto antes de que regulen."
+    },
+    { // Day 7 (Predicts Day 8 -> Crypto Peak, Gold Up)
+        head: "Bancos Centrales Intervienen",
+        body: "La Fed y China prohíben ciertas transacciones cripto por 'lavado de dinero'. El Oro sube ante el miedo regulatorio.",
+        hint: "El riesgo de cumplimiento (compliance) es alto en Cripto. El Oro no se puede prohibir."
+    },
+    { // Day 8 (Predicts Day 9 -> Euro Stable, Tech Recovering)
+        head: "Estabilidad Regulatoria en Europa",
+        body: "La UE llega a un acuerdo comercial. Temu se adapta a nuevas normas de la DSA (Digital Services Act). NVIDIA paga multas y se recupera.",
+        hint: "Cuando las empresas cumplen la ley, el mercado recupera la confianza. Momento de volver."
+    },
+    { // Day 9 (Predicts Day 10 -> Cetes/Bonds attractive)
+        head: "Seguridad Jurídica y Financiera",
+        body: "La inflación cede. Los CETES ofrecen rendimientos garantizados por el Estado, libres de pleitos legales.",
+        hint: "Para un portafolio conservador, nada supera la garantía soberana del Estado."
+    },
+    { // Day 10 (Predicts Day 11 -> Tech Boom AI)
+        head: "Alianza Logística e IA",
+        body: "Temu y NVIDIA anuncian alianza para optimizar envíos con IA, superando barreras logísticas. Las acciones se disparan.",
+        hint: "Las fusiones y alianzas estratégicas (Joint Ventures) suelen impulsar el valor de ambas partes."
+    },
+    { // Day 11 (Predicts Day 12 -> Retail Earnings)
+        head: "Consumo y Derecho del Consumidor",
+        body: "Walmart reporta cumplimiento total de normas y ventas récord. Los consumidores prefieren la seguridad de marcas establecidas.",
+        hint: "El cumplimiento normativo (Compliance) es una ventaja competitiva a largo plazo."
+    },
+    { // Day 12 (Predicts Day 13 -> General Bull)
+        head: "Optimismo Fiscal",
+        body: "Se anuncian incentivos fiscales para empresas tecnológicas. Todo el mercado reacciona positivamente.",
+        hint: "La política fiscal estimula la inversión. Mantenga posiciones ganadoras."
+    },
+    { // Day 13 (Predicts Day 14 -> Final Day)
+        head: "Cierre de Ejercicio Fiscal",
+        body: "Mañana cierran los libros contables anuales. Es momento de declarar ganancias y evaluar el impacto impositivo.",
+        hint: "Asegure su patrimonio. El objetivo es superar los $100,000 iniciales."
+    },
+    { // Day 14
+        head: "AUDITORÍA FINAL",
+        body: "El periodo bursátil ha concluido. Se procederá a la auditoría de resultados y cumplimiento.",
+        hint: "Guarde su Token final para la evaluación del Consejo (Profesor)."
+    }
+];
+
+// STATE
+let gameState = {
+    name: "",
+    day: 1,
+    cash: 100000,
+    portfolio: {},
+    lastSaveTime: 0 // New timestamp field
+};
+
+// INIT
+assetsDB.forEach(a => gameState.portfolio[a.id] = 0);
+
+/* --- UI LOGIC --- */
+
+function showTeacherLogin() {
+    document.getElementById('teacherLoginModal').classList.remove('hidden');
+    document.getElementById('teacherLoginModal').classList.add('flex');
+}
+
+function checkTeacherLogin() {
+    const pwd = document.getElementById('teacherPwd').value;
+    if(pwd === "udalintrader") {
+        document.getElementById('teacherLoginModal').classList.add('hidden');
+        showSection('teacherSection');
+        document.getElementById('loginSection').classList.add('hidden');
+    } else {
+        alert("Credenciales incorrectas");
+    }
+}
+
+function showSection(id) {
+    ['loginSection', 'gameSection', 'teacherSection'].forEach(s => {
+        const el = document.getElementById(s);
+        if(el) el.classList.add('hidden');
+    });
+    document.getElementById(id).classList.remove('hidden');
+}
+
+function toggleLoginMode(mode) {
+    if(mode === 'new') {
+        document.getElementById('newGameForm').classList.remove('hidden');
+        document.getElementById('loadGameForm').classList.add('hidden');
+        document.getElementById('tabNew').classList.add('border-blue-400', 'text-blue-400', 'font-bold');
+        document.getElementById('tabNew').classList.remove('text-gray-500');
+        document.getElementById('tabLoad').classList.remove('border-blue-400', 'text-blue-400', 'font-bold');
+        document.getElementById('tabLoad').classList.add('text-gray-500');
+    } else {
+        document.getElementById('newGameForm').classList.add('hidden');
+        document.getElementById('loadGameForm').classList.remove('hidden');
+        document.getElementById('tabLoad').classList.add('border-blue-400', 'text-blue-400', 'font-bold');
+        document.getElementById('tabLoad').classList.remove('text-gray-500');
+        document.getElementById('tabNew').classList.remove('border-blue-400', 'text-blue-400', 'font-bold');
+        document.getElementById('tabNew').classList.add('text-gray-500');
+    }
+}
+
+/* --- GAMEPLAY LOGIC --- */
+
+function startGame() {
+    const name = document.getElementById('studentName').value.trim();
+    if(!name) return alert("Por favor ingrese nombre del titular");
+    
+    gameState.name = name;
+    gameState.day = 1;
+    gameState.cash = 100000;
+    gameState.lastSaveTime = Date.now();
+    assetsDB.forEach(a => gameState.portfolio[a.id] = 0);
+    
+    enterGame();
+}
+
+function loadGame() {
+    let code = document.getElementById('saveCodeInput').value.trim();
+    const msgBox = document.getElementById('loadMsg');
+    if(!code) return;
+
+    // BYPASS CHECK: Does it start with 42?
+    let bypassTimeCheck = false;
+    if(code.startsWith("42UDAL")) {
+        bypassTimeCheck = true;
+        code = code.substring(2); // Remove '42' prefix
+    }
+
+    try {
+        const decoded = decodeSaveString(code);
+        if(!decoded) throw new Error("Invalid");
+        
+        // TIME LOCK CHECK
+        if(!bypassTimeCheck && decoded.day > 1) { // Only check if loading Day 2 onwards
+            const now = Date.now();
+            const diff = now - decoded.lastSaveTime;
+            const hoursPassed = diff / (1000 * 60 * 60);
+            
+            if(hoursPassed < 24) {
+                const waitTime = Math.ceil(24 - hoursPassed);
+                msgBox.innerText = `⛔ MERCADO CERRADO. Próxima apertura en ${waitTime} horas para el Día ${decoded.day}.`;
+                msgBox.classList.remove('hidden', 'text-green-500');
+                msgBox.classList.add('text-red-500');
+                return;
+            }
+        }
+
+        gameState = decoded;
+        if(gameState.day > 14) {
+            alert("El ejercicio fiscal ha concluido.");
+            return;
+        }
+
+        enterGame();
+    } catch(e) {
+        msgBox.innerText = "Token inválido o corrupto.";
+        msgBox.classList.remove('hidden');
+        msgBox.classList.add('text-red-500');
+    }
+}
+
+function enterGame() {
+    showSection('gameSection');
+    renderDashboard();
+}
+
+function renderDashboard() {
+    // Stats
+    document.getElementById('displayDay').innerText = `${gameState.day} / 14`;
+    document.getElementById('displayCash').innerText = fmtMoney(gameState.cash);
+    
+    // Calc Portfolio
+    let totalPortfolio = 0;
+    assetsDB.forEach(asset => {
+        const currentMult = asset.history[gameState.day - 1];
+        const price = asset.basePrice * currentMult;
+        const qty = gameState.portfolio[asset.id] || 0; // fallback for new assets added mid-game if loading old save
+        totalPortfolio += qty * price;
+    });
+    
+    document.getElementById('displayPortfolioVal').innerText = fmtMoney(totalPortfolio);
+    document.getElementById('displayNetWorth').innerText = fmtMoney(gameState.cash + totalPortfolio);
+    
+    // News
+    const newsIdx = gameState.day - 1;
+    const todayNews = newsDB[newsIdx] || { head: "Sin noticias", body: "...", hint: "..." };
+    
+    document.getElementById('newsHeadline').innerText = todayNews.head;
+    document.getElementById('newsBody').innerText = todayNews.body;
+    document.getElementById('newsHint').innerText = `"${todayNews.hint}"`;
+
+    // Table
+    const tbody = document.getElementById('marketTableBody');
+    tbody.innerHTML = '';
+    
+    assetsDB.forEach(asset => {
+        const currentMult = asset.history[gameState.day - 1];
+        const price = asset.basePrice * currentMult;
+        const qty = gameState.portfolio[asset.id] || 0;
+        
+        // Trend Calculation (vs Yesterday)
+        let trendIcon = "➖"; 
+        let trendClass = "text-gray-400";
+        if(gameState.day > 1) {
+            const prevMult = asset.history[gameState.day - 2];
+            if(currentMult > prevMult) { trendIcon = "▲"; trendClass = "text-green-500"; }
+            else if(currentMult < prevMult) { trendIcon = "▼"; trendClass = "text-red-500"; }
+        }
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-slate-800 transition-colors border-b border-slate-800/50";
+        tr.innerHTML = `
+            <td class="px-4 py-3">
+                <div class="font-bold text-white text-sm">${asset.name}</div>
+                <div class="text-[10px] text-gray-500">${asset.type}</div>
+            </td>
+            <td class="px-4 py-3 text-center">
+                <button onclick="showInfo('${asset.id}')" class="text-xs bg-slate-700 hover:bg-slate-600 text-blue-300 px-2 py-1 rounded">FICHA</button>
+            </td>
+            <td class="px-4 py-3 text-right font-mono text-sm ${trendClass}">
+                ${fmtMoney(price)} ${trendIcon}
+            </td>
+            <td class="px-4 py-3 text-center text-xs">
+                <div class="text-white font-bold">${qty.toFixed(4)}</div>
+            </td>
+            <td class="px-4 py-3 text-center">
+                <button onclick="openTrade('${asset.id}')" class="bg-blue-600 hover:bg-blue-500 text-white text-xs px-3 py-1.5 rounded font-bold shadow-md shadow-blue-500/20 transition-transform hover:scale-105">OPERAR</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+/* --- INFO MODAL --- */
+function showInfo(id) {
+    const asset = assetsDB.find(a => a.id === id);
+    if(!asset) return;
+
+    // Calc dynamic trend text
+    let trendTxt = "Lateral";
+    if(gameState.day > 1) {
+        const curr = asset.history[gameState.day - 1];
+        const prev = asset.history[gameState.day - 2];
+        if(curr > prev * 1.02) trendTxt = "Alcista Fuerte";
+        else if(curr > prev) trendTxt = "Alcista Moderada";
+        else if(curr < prev * 0.98) trendTxt = "Bajista Fuerte";
+        else if(curr < prev) trendTxt = "Bajista";
+    }
+
+    document.getElementById('infoTitle').innerText = asset.name;
+    document.getElementById('infoDesc').innerText = asset.desc;
+    document.getElementById('infoVol').innerText = asset.vol;
+    document.getElementById('infoRisk').innerText = asset.riskRew;
+    document.getElementById('infoType').innerText = asset.type;
+    document.getElementById('infoTrend').innerText = trendTxt;
+
+    // Colors
+    const trendEl = document.getElementById('infoTrend');
+    trendEl.className = trendTxt.includes("Alcista") ? "font-bold text-green-400" : (trendTxt.includes("Bajista") ? "font-bold text-red-400" : "font-bold text-gray-400");
+
+    document.getElementById('infoModal').classList.remove('hidden');
+    document.getElementById('infoModal').classList.add('flex');
+}
+
+function closeInfoModal() {
+    document.getElementById('infoModal').classList.add('hidden');
+    document.getElementById('infoModal').classList.remove('flex');
+}
+
+/* --- TRADING LOGIC --- */
+let currentTradeAsset = null;
+let tradeMode = 'buy'; 
+
+function openTrade(assetId) {
+    currentTradeAsset = assetsDB.find(a => a.id === assetId);
+    tradeMode = 'buy';
+    
+    document.getElementById('tradeModal').classList.remove('hidden');
+    document.getElementById('tradeModal').classList.add('flex');
+    updateTradeUI();
+    document.getElementById('tradeAmount').value = '';
+}
+
+function setTradeMode(mode) {
+    tradeMode = mode;
+    updateTradeUI();
+}
+
+function updateTradeUI() {
+    const btnBuy = document.getElementById('btnModeBuy');
+    const btnSell = document.getElementById('btnModeSell');
+    
+    if(tradeMode === 'buy') {
+        btnBuy.classList.replace('text-gray-400', 'text-white'); // simplistic toggle
+        btnBuy.classList.add('bg-blue-600', 'text-white');
+        btnBuy.classList.remove('text-gray-600');
+        
+        btnSell.classList.remove('bg-blue-600', 'text-white');
+        btnSell.classList.add('bg-slate-700', 'text-gray-400');
+    } else {
+        btnSell.classList.add('bg-blue-600', 'text-white');
+        btnSell.classList.remove('bg-slate-700', 'text-gray-400');
+        
+        btnBuy.classList.remove('bg-blue-600', 'text-white');
+        btnBuy.classList.add('bg-slate-700', 'text-gray-400');
+    }
+
+    const currentMult = currentTradeAsset.history[gameState.day - 1];
+    const price = currentTradeAsset.basePrice * currentMult;
+    const qty = gameState.portfolio[currentTradeAsset.id] || 0;
+    const val = qty * price;
+
+    document.getElementById('tradeAssetName').innerText = `${tradeMode === 'buy' ? 'COMPRA' : 'VENTA'} ${currentTradeAsset.name}`;
+    document.getElementById('tradeAssetPrice').innerText = fmtMoney(price);
+    document.getElementById('tradeCashAvailable').innerText = fmtMoney(gameState.cash);
+    document.getElementById('tradeOwnedVal').innerText = `${fmtMoney(val)} (${qty.toFixed(2)} u)`;
+}
+
+function executeTrade() {
+    const amountUSD = parseFloat(document.getElementById('tradeAmount').value);
+    if(!amountUSD || amountUSD <= 0) return alert("Monto inválido");
+
+    const currentMult = currentTradeAsset.history[gameState.day - 1];
+    const price = currentTradeAsset.basePrice * currentMult;
+
+    if(tradeMode === 'buy') {
+        if(amountUSD > gameState.cash) return alert("Fondos insuficientes");
+        const units = amountUSD / price;
+        gameState.cash -= amountUSD;
+        // Init portfolio item if undefined
+        if(gameState.portfolio[currentTradeAsset.id] === undefined) gameState.portfolio[currentTradeAsset.id] = 0;
+        gameState.portfolio[currentTradeAsset.id] += units;
+    } else {
+        const currentQty = gameState.portfolio[currentTradeAsset.id] || 0;
+        const currentVal = currentQty * price;
+        if(amountUSD > currentVal + 1) return alert("No tienes suficientes activos");
+        
+        if(Math.abs(amountUSD - currentVal) < 1) {
+            gameState.cash += currentVal;
+            gameState.portfolio[currentTradeAsset.id] = 0;
+        } else {
+            const units = amountUSD / price;
+            gameState.cash += amountUSD;
+            gameState.portfolio[currentTradeAsset.id] -= units;
+        }
+    }
+    closeTradeModal();
+    renderDashboard();
+}
+
+function closeTradeModal() {
+    document.getElementById('tradeModal').classList.add('hidden');
+    document.getElementById('tradeModal').classList.remove('flex');
+}
+
+/* --- SAVE SYSTEM --- */
+
+function endDay() {
+    if(!confirm("¿Cerrar operaciones por hoy? Esto generará su token.")) return;
+    
+    let nextState = JSON.parse(JSON.stringify(gameState));
+    nextState.day += 1;
+    nextState.lastSaveTime = Date.now(); // Stamp time for lock
+    
+    const code = generateSaveString(nextState);
+    document.getElementById('generatedCode').innerText = code;
+    document.getElementById('saveModal').classList.remove('hidden');
+    document.getElementById('saveModal').classList.add('flex');
+}
+
+function copyCode() {
+    navigator.clipboard.writeText(document.getElementById('generatedCode').innerText);
+    alert("Copiado!");
+}
+
+function generateSaveString(obj) {
+    const json = JSON.stringify(obj);
+    let b64 = btoa(json);
+    let reversed = b64.split('').reverse().join('');
+    return "UDAL-" + reversed;
+}
+
+function decodeSaveString(str) {
+    if(!str.startsWith("UDAL-")) return null;
+    let clean = str.replace("UDAL-", "");
+    let rev = clean.split('').reverse().join('');
+    return JSON.parse(atob(rev));
+}
+
+function fmtMoney(n) {
+    return "$" + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+/* --- TEACHER AUDIT --- */
+function verifyStudentCode() {
+    let code = document.getElementById('teacherInput').value.trim();
+    // Allow teacher to verify a bypass code too
+    if(code.startsWith("42UDAL")) code = code.substring(2);
+
+    const res = document.getElementById('teacherResult');
+    res.classList.remove('hidden');
+    
+    try {
+        const data = decodeSaveString(code);
+        if(!data) throw new Error();
+
+        // Calc total
+        let total = data.cash;
+        let pList = "";
+        let dayIdx = data.day - 1; 
+        let priceIdx = (data.day > 1) ? data.day - 2 : 0;
+
+        assetsDB.forEach(a => {
+            const p = a.basePrice * a.history[priceIdx];
+            const v = (data.portfolio[a.id] || 0) * p;
+            total += v;
+            if(v > 10) pList += `<div class="flex justify-between text-xs border-b border-gray-700 py-1"><span>${a.name}</span><span>${fmtMoney(v)}</span></div>`;
+        });
+
+        const saveDate = new Date(data.lastSaveTime).toLocaleString();
+
+        res.innerHTML = `
+            <div class="text-green-400 font-bold mb-2 text-lg">✅ Token Válido</div>
+            <div class="space-y-2 text-sm text-gray-300">
+                <p><strong>Titular:</strong> ${data.name}</p>
+                <p><strong>Apertura siguiente:</strong> Día ${data.day}</p>
+                <p><strong>Registro:</strong> ${saveDate}</p>
+                <div class="bg-black p-2 rounded border border-gray-600 my-2">
+                    <p class="text-xs text-gray-500">VALOR TOTAL DE CARTERA</p>
+                    <p class="text-xl text-yellow-400 font-bold font-mono">${fmtMoney(total)}</p>
+                </div>
+                <div class="mt-2">
+                    <p class="font-bold text-xs mb-1">Posiciones:</p>
+                    ${pList}
+                    <div class="flex justify-between text-xs py-1 text-green-400 font-bold"><span>Efectivo</span><span>${fmtMoney(data.cash)}</span></div>
+                </div>
+            </div>
+        `;
+    } catch(e) {
+        res.innerHTML = `<div class="text-red-500 font-bold">❌ Token Inválido</div>`;
+    }
+}
+</script>
+</body>
+</html>
